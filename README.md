@@ -9,7 +9,7 @@
 C# port of the C++ [serialize](https://github.com/mas-bandwidth/serialize) bitpacking
 library. Produces bit-for-bit identical output to the C++ library (and to the Go and
 Rust ports), so streams written in one language can be read by any other. It
-implements **format version 2.0** of [STANDARD.md](STANDARD.md). Wire compatibility is
+implements **format version 2.1** of [STANDARD.md](STANDARD.md). Wire compatibility is
 proven, not asserted: the shared conformance corpus runs on every build with every
 refusal checked for its stated reason, a golden wire test pins the standard's 106 byte
 whole message, and CI runs a live interop harness against the real
@@ -76,6 +76,20 @@ Either way, pin a release tag rather than tracking `main`. The newest is on the
 [releases page](https://github.com/mas-bandwidth/serialize.cs/releases): a release states
 a format version, and two endpoints interoperate only when they carry the same one.
 
+## Format 2.1
+
+Release **2.3.0** carries format 2.1. **One operation changed on the wire,
+`int_relative`.** Its five bounded tiers now hold exactly 4, 16, 256, 4096 and 65536
+values (differences 2 to 5, 6 to 21, 22 to 277, 278 to 4373 and 4374 to 69909), so
+their payloads are 2, 4, 8, 12 and 16 bits, each one bit less than in format 2.0. The
+absolute tier now starts at a difference of 69910.
+
+**A 2.1 endpoint and a 2.0 endpoint do not interoperate through `int_relative`**: each
+misreads the other's field, usually accepting a wrong value, and reads what follows
+from the wrong bit. Upgrade both ends together. Every other operation keeps its exact
+bytes, so a protocol that never calls `SerializeIntRelative` is unaffected. The C# API
+is unchanged. (Releases 2.1.0 to 2.2.1 of this library carried format 2.0.)
+
 ## Format 2.0
 
 The principle 2.0 adopts (STANDARD.md): **the wire carries
@@ -93,7 +107,7 @@ value 1.1 could carry keeps its exact bytes. What changed for a C# caller:
   `NonFiniteFloat` whatever the declaration, and a declaration whose top integer
   decodes to an infinity asserts on write and measure in debug.
 - **`int_relative` is canonical.** The absolute tier carrying a difference a bounded
-  tier would have taken (69914 or less) is refused as `NonCanonical`, after the domain
+  tier would have taken (69909 or less) is refused as `NonCanonical`, after the domain
   and ordering rule.
 - **`SerializeEnd` is new, and a packet reader calls it.** It reads the end of the
   object: a whole byte left over is `TrailingData`, checked first, and a set bit in
@@ -309,7 +323,7 @@ proves derive-per-call equals C++; routing this one field through it is what clo
 the triangle against the reference directly.
 
 CI runs this gate in its own job, with `CXX=clang++` and the C++ clone checked out
-at release tag `v2.1.4` (format 2.0, first carried by `v2.0.0`) — the family's one
+at release tag `v2.3.0` (format 2.1, which it is the first to carry) — the family's one
 interop pin: one policy, one version,
 every port's gate against the same current C++ release. Under the four different
 pins this replaced (`v1.6.2` here and in the Go port, `v1.4.3` in Rust, upstream
@@ -461,7 +475,7 @@ caller with a wrapping counter unwraps it before serializing. On read every tier
 reconstructs `current` in a width that cannot wrap and refuses the read unless the
 result is inside the domain and strictly greater than `previous`; the absolute tier's
 32 raw bits are unsigned, so a group with the top bit set is outside the domain and
-refused. The absolute tier is canonical too: carrying a `current` no more than 69914
+refused. The absolute tier is canonical too: carrying a `current` no more than 69909
 above `previous`, which a bounded tier would have taken, it is refused as
 `NonCanonical`. `previous` is your own state and never arrives off the wire, so a `previous`
 outside the domain is API misuse: `Debug.Assert` on write and measure, compiled out

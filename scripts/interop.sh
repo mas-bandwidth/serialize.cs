@@ -22,7 +22,8 @@
 # carries the normative integer clamp (schema#109), which the two clamp witnesses
 # make load-bearing -- an older clone goes red on those rows. v2.0.0 is format 2.0:
 # the sequence carries no wstring and closes with serialize_end, so nothing older
-# compiles it.
+# compiles it. v2.3.0 is format 2.1: int_relative's bounded tiers are a bit
+# narrower and the sequence rides one, so an older clone fails the byte identity.
 #
 # The C++ half is built WITHOUT -DNDEBUG on purpose: serialize_assert stays live, so
 # the degenerate range has to pass with the library's own asserts enabled.
