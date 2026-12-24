@@ -37,7 +37,7 @@
     every refusal STANDARD.md states latches an error, and the runtime's own array
     bounds checks remain the memory-safety floor.
 
-    Format version 2.0 (STANDARD.md): the wire carries only integers and bytes, and
+    Format version 2.1 (STANDARD.md): the wire carries only integers and bytes, and
     every value has exactly one encoding. A reader refuses anything a conforming
     writer cannot produce — set padding, an out of range value, a non-canonical
     int_relative tier, a NaN or infinite float, a string that is not UTF-8 or holds a
@@ -817,20 +817,22 @@ internal static class SerializeInternal
     /// The difference buckets used by SerializeIntRelative. Each bucket costs one
     /// signal bit plus the bits required for its [min,max] range; differences past the
     /// last bucket fall back to an absolute 32 bit value.
+    /// Each holds exactly a power of two values, so its payload wastes no bit
+    /// (format 2.1).
     /// </summary>
     internal static readonly (uint Min, uint Max)[] IntRelativeBuckets =
     {
-        (2, 6),
-        (7, 23),
-        (24, 280),
-        (281, 4377),
-        (4378, 69914),
+        (2, 5),
+        (6, 21),
+        (22, 277),
+        (278, 4373),
+        (4374, 69909),
     };
 
     /// <summary>The largest difference a bounded int_relative tier carries. The
     /// absolute tier carrying a difference at or below it is a second encoding of a
     /// value that has a bounded one, refused as non_canonical.</summary>
-    internal const long IntRelativeLastBoundedDifference = 69914;
+    internal const long IntRelativeLastBoundedDifference = 69909;
 
     /// <summary>
     /// Debug-asserts that a compressed float declaration's top integer decodes
@@ -3048,7 +3050,7 @@ public sealed class ReadStream : IBitStream
     /// the domain by the contract asserted above, puts current at 1 or above.
     ///
     /// The absolute tier is canonical too: a current in the domain, above previous,
-    /// and no more than 69914 above it has a bounded encoding, so the absolute one is
+    /// and no more than 69909 above it has a bounded encoding, so the absolute one is
     /// a second encoding of it and is refused as non_canonical. The domain and
     /// ordering rule comes first, so a current outside the domain is
     /// value_out_of_range whatever its difference, and the difference is taken in the

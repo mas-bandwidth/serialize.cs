@@ -143,7 +143,7 @@ internal static class Program
         uint16MaxSeed[NumOps + 4] = 0xFF;
         corpus.Add(uint16MaxSeed);
 
-        // Seed 3: op 13 = int_relative medium tier (difference in [24..280])
+        // Seed 3: op 13 = int_relative medium tier (difference in [22..277])
         byte[] tierSeed = new byte[NumOps + 8];
         tierSeed[0] = 13;
         tierSeed[NumOps + 3] = 50;

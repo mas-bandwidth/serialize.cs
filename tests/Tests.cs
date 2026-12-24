@@ -354,7 +354,7 @@ internal static partial class Program
         0x5D, 0xDA, 0xF7, 0xE6, 0xD5, 0x77, 0xDF, 0x56, 0xEF, 0x9F, 0x75, 0x19,
         0x52, 0xBC, 0xDA, 0x0F, 0x49, 0x40, 0xF4, 0x55, 0x55, 0x55, 0x55, 0x55,
         0x55, 0x55, 0xFF, 0xFC, 0xD1, 0x48, 0xE0, 0x59, 0xD1, 0x48, 0xC0, 0x7B,
-        0xF3, 0x6A, 0xE2, 0x59, 0xD1, 0x48, 0x84, 0xB7, 0x06, 0xDE, 0xAD, 0xBE,
+        0xF3, 0x6A, 0xE2, 0x59, 0xD1, 0x48, 0x84, 0xBA, 0x06, 0xDE, 0xAD, 0xBE,
         0xEF, 0xCA, 0xFE, 0x01, 0x06, 0x67, 0x6F, 0x6C, 0x64, 0x65, 0x6E, 0x06,
         0xE7, 0xA2, 0x81, 0xE7, 0x9F, 0xB3, 0xC0, 0x60, 0x00, 0x80, 0xA2, 0x7C,
         0xFC, 0xEC, 0x26, 0xCB, 0xFF, 0xFF, 0x4B, 0x1D, 0x1F, 0xEF, 0xD2, 0x1A,
@@ -368,13 +368,16 @@ internal static partial class Program
     // fields with clang++ -O2 -std=c++17 -ffp-contract=off (strict IEEE evaluation is
     // the normative wire) and reading them back there. The first 105 bytes are the
     // golden message's; its final byte's padding carries the fields that follow.
+    // Format 2.1 changed one byte of them, 0xB7 to 0xBA, the int_relative field the
+    // standard's own print of the golden message carries; no later byte moved, because
+    // an align follows it.
     // Never regenerate from this port.
     private static readonly byte[] ExtendedWireBytes =
     {
         0x5D, 0xDA, 0xF7, 0xE6, 0xD5, 0x77, 0xDF, 0x56, 0xEF, 0x9F, 0x75, 0x19,
         0x52, 0xBC, 0xDA, 0x0F, 0x49, 0x40, 0xF4, 0x55, 0x55, 0x55, 0x55, 0x55,
         0x55, 0x55, 0xFF, 0xFC, 0xD1, 0x48, 0xE0, 0x59, 0xD1, 0x48, 0xC0, 0x7B,
-        0xF3, 0x6A, 0xE2, 0x59, 0xD1, 0x48, 0x84, 0xB7, 0x06, 0xDE, 0xAD, 0xBE,
+        0xF3, 0x6A, 0xE2, 0x59, 0xD1, 0x48, 0x84, 0xBA, 0x06, 0xDE, 0xAD, 0xBE,
         0xEF, 0xCA, 0xFE, 0x01, 0x06, 0x67, 0x6F, 0x6C, 0x64, 0x65, 0x6E, 0x06,
         0xE7, 0xA2, 0x81, 0xE7, 0x9F, 0xB3, 0xC0, 0x60, 0x00, 0x80, 0xA2, 0x7C,
         0xFC, 0xEC, 0x26, 0xCB, 0xFF, 0xFF, 0x4B, 0x1D, 0x1F, 0xEF, 0xD2, 0x1A,
@@ -442,6 +445,7 @@ internal static partial class Program
         RunTest("test_string_validation", TestStringValidation);
         RunTest("test_string_reader_zero_buffer_size", TestStringReaderZeroBufferSize);
         RunTest("test_int_relative_validation", TestIntRelativeValidation);
+        RunTest("test_int_relative_tiers", TestIntRelativeTiers);
         RunTest("test_refusal_names", TestRefusalNames);
         RunTest("test_serialize_reject", TestSerializeReject);
         // IMPLEMENTING.md's uniform rules this port broke before 2.1.0 (Uniform.cs)
@@ -1589,6 +1593,46 @@ internal static partial class Program
                 Check(current == 777, $"raw {raw:x8}: a failed read wrote {current}");
             }
         }
+    }
+
+    // STANDARD.md, "int_relative", format 2.1: each bounded tier holds exactly a power
+    // of two values, so every difference up to the first absolute one costs exactly its
+    // tier's width, on the write and the measure, and round trips. One value too many in
+    // a tier costs that tier a bit (format 2.0 did, in all five), and one too few moves
+    // its neighbour, so either goes red here.
+    private static void TestIntRelativeTiers()
+    {
+        (int Last, int Bits)[] tiers = { (1, 1), (5, 4), (21, 7), (277, 12), (4373, 17), (69909, 22), (69910, 38) };
+        const int previous = 1000;
+        byte[] buffer = new byte[8];
+        int tier = 0;
+        for (int difference = 1; difference <= 69910; difference++)
+        {
+            if (difference > tiers[tier].Last)
+            {
+                tier++;
+            }
+            int bits = tiers[tier].Bits;
+            int current = previous + difference;
+
+            WriteStream writeStream = new WriteStream(buffer);
+            Check(writeStream.SerializeIntRelative(previous, ref current), $"difference {difference}: write failed");
+            writeStream.Flush();
+            Check(writeStream.BitsProcessed == bits,
+                $"difference {difference}: wrote {writeStream.BitsProcessed} bits, expected {bits}");
+
+            MeasureStream measureStream = new MeasureStream();
+            Check(measureStream.SerializeIntRelative(previous, ref current), $"difference {difference}: measure failed");
+            Check(measureStream.BitsProcessed == bits,
+                $"difference {difference}: measured {measureStream.BitsProcessed} bits, expected {bits}");
+
+            ReadStream readStream = new ReadStream(buffer, (int)writeStream.BytesProcessed);
+            int value = 0;
+            Check(readStream.SerializeIntRelative(previous, ref value) && readStream.SerializeEnd(),
+                $"difference {difference}: read refused with {readStream.Error}");
+            Check(value == current, $"difference {difference}: expected {current}, got {value}");
+        }
+        Check(tier == tiers.Length - 1, $"reached tier {tier} of {tiers.Length - 1}");
     }
 
     private static void TestCompressedFloatValidation()

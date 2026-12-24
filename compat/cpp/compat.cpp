@@ -24,7 +24,8 @@
     is also why the interop gate needs a serialize.h of v1.6.2 or newer: up to and
     including v1.4.3 the library asserted min < max, so an assert-enabled build aborts
     on the degenerate field. Format 2.0 raised the floor to v2.0.0: wstring is gone,
-    and serialize_end, which closes the sequence, is new there. See
+    and serialize_end, which closes the sequence, is new there. Format 2.1 raised it to
+    v2.3.0: int_relative's bounded tiers are a bit narrower, and relativeFar rides one. See
     ../../scripts/interop.sh.
 
     This file is adapted from the Go port's compat/cpp/compat.cpp (the extended golden
